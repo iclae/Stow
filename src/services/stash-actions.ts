@@ -1,84 +1,34 @@
-// Orchestration for Stash actions: combines Stash domain (pure), Storage, and
-// the Tab service. Thin glue — the decision logic lives in the domain module.
-import {
-  addEntries,
-  isStashable,
-  removeEntry,
-  reorder,
-  type StashableTab,
-  type StashEntry,
-} from '@/src/domain/stash';
-import { getStash, setStash, updateStash } from '@/src/storage/storage';
+// UI-facing adapter. Mutations go through the background writer so two side
+// panels and browser context menus cannot overwrite each other's snapshots.
 import { browser } from 'wxt/browser';
-import { closeTab, openUrl } from './tabs';
+import type { StashEntry } from '@/src/domain/stash';
+import { STASH_MESSAGE, type StashCommand, type StashReply } from './stash-protocol';
 
-export interface ClosableTab extends StashableTab {
-  id: number;
+async function send(command: StashCommand) {
+  const result = await browser.runtime.sendMessage({ type: STASH_MESSAGE, command }) as StashReply;
+  if (!result?.ok) throw new Error(result?.error ?? 'Stow did not complete the action.');
+  return result.result;
 }
 
-const newId = () => crypto.randomUUID();
+export const refreshStash = () => send({ action: 'refresh' });
+export const stashTabById = (id: number) => send({ action: 'stash', tabIds: [id] });
+export const recoverStashEntry = (id: string) => send({ action: 'recover', id });
+export const deleteStashEntry = (id: string) => send({ action: 'delete', id });
+export const restoreStashEntry = (entry: StashEntry) => send({ action: 'undo-delete', entry });
+export const reorderStash = (id: string, index: number) => send({ action: 'reorder', id, index });
 
-/**
- * Stash the given tabs: persist an entry for each stashable one, then close
- * those real tabs. Unstashable pages are left untouched.
- */
-export async function stashTabs(tabs: ClosableTab[]): Promise<void> {
-  await updateStash((current) => addEntries(current, tabs, Date.now(), newId));
-  for (const tab of tabs) {
-    if (isStashable(tab.url)) await closeTab(tab.id);
-  }
+async function currentWindowId() {
+  const window = await browser.windows.getCurrent();
+  if (window.id === undefined) throw new Error('Could not identify this browser window.');
+  return window.id;
 }
 
-/** Stash a single open Tab by id, looking up its metadata first. */
-export async function stashTabById(tabId: number): Promise<void> {
-  const tab = await browser.tabs.get(tabId);
-  await stashTabs([
-    {
-      id: tabId,
-      url: tab.url ?? '',
-      title: tab.title ?? '',
-      favIconUrl: tab.favIconUrl,
-    },
-  ]);
+export async function popRestoreById(id: string) {
+  return send({ action: 'take', id, windowId: await currentWindowId() });
 }
-
-/** Pop restore: reopen the entry's Tab and remove the entry from the Stash. */
-export async function popRestore(entry: StashEntry): Promise<void> {
-  await openUrl(entry.url);
-  await updateStash((current) => removeEntry(current, entry.id));
+export async function copyRestore(entry: StashEntry) {
+  return send({ action: 'copy', id: entry.id, windowId: await currentWindowId() });
 }
-
-/** Pop restore by entry id (used by drag-to-Open-region). */
-export async function popRestoreById(entryId: string): Promise<void> {
-  const current = await getStash();
-  const entry = current.find((e) => e.id === entryId);
-  if (!entry) return;
-  await openUrl(entry.url);
-  await setStash(removeEntry(current, entryId));
-}
-
-/** Copy restore: reopen the entry's Tab while keeping the entry in the Stash. */
-export async function copyRestore(entry: StashEntry): Promise<void> {
-  await openUrl(entry.url);
-}
-
-/** Delete a Stash entry: remove it from the Stash without reopening its Tab. */
-export async function deleteStashEntry(entryId: string): Promise<void> {
-  await updateStash((current) => removeEntry(current, entryId));
-}
-
-/**
- * Undo a Delete: reinsert the entry. It keeps its original `order`, and Delete
- * leaves other entries' orders untouched, so it lands back in its old position.
- */
-export async function restoreStashEntry(entry: StashEntry): Promise<void> {
-  await updateStash((current) => [...current, entry]);
-}
-
-/** Move a Stash entry to `toIndex` in the flat list and persist the new order. */
-export async function reorderStash(
-  entryId: string,
-  toIndex: number,
-): Promise<void> {
-  await updateStash((current) => reorder(current, entryId, toIndex));
+export async function stashOtherTabs() {
+  return send({ action: 'stash', others: true, windowId: await currentWindowId() });
 }

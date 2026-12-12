@@ -1,3 +1,4 @@
+import { runStashAction } from '../components/StashFeedback';
 import { useEffect } from 'react';
 import { monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { extractClosestEdge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
@@ -37,19 +38,19 @@ export function useDropMonitor() {
         // Reorder within the Stash region -> persist the new order.
         if (isStashEntryDrag(src) && isStashEntryDrag(dst)) {
           const dest = reorderDestinationIndex(src.index, dst.index, edgeOf(dst));
-          if (dest !== src.index) reorderStash(src.entryId, dest);
+          if (dest !== src.index) runStashAction(reorderStash(src.entryId, dest));
           return;
         }
 
         // Cross-region: Open Tab dropped into the Stash region -> stash it.
         if (isOpenTabDrag(src) && dst.kind === 'stash-region') {
-          stashTabById(src.tabId);
+          runStashAction(stashTabById(src.tabId));
           return;
         }
 
         // Cross-region: Stash entry dropped into the Open region -> pop restore.
         if (isStashEntryDrag(src) && dst.kind === 'open-region') {
-          popRestoreById(src.entryId);
+          runStashAction(popRestoreById(src.entryId));
           return;
         }
       },

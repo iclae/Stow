@@ -1,5 +1,6 @@
+import { runStashAction } from './StashFeedback';
 import { activateTab, sleepTab, type TabView } from '@/src/services/tabs';
-import { stashTabs } from '@/src/services/stash-actions';
+import { stashTabById } from '@/src/services/stash-actions';
 import { closeTabWithUndo } from '../undo/actions';
 import { toggleLock } from '@/src/lock/keep-awake';
 import { useListItemDnd } from '../dnd/useListItemDnd';
@@ -66,16 +67,7 @@ export function TabRow({ tab, locked }: { tab: TabView; locked: boolean }) {
           className={styles.action}
           title="Stash this tab"
           aria-label="Stash tab"
-          onClick={() =>
-            stashTabs([
-              {
-                id: tab.id,
-                url: tab.url,
-                title: tab.title,
-                favIconUrl: tab.favIconUrl,
-              },
-            ])
-          }
+          onClick={() => runStashAction(stashTabById(tab.id))}
         >
           <Inbox size={15} />
         </button>
