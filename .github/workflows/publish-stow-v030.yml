@@ -1,0 +1,61 @@
+name: Publish Stow v0.3.0
+
+on:
+  push:
+    branches: [ci/release-v0.3.0-c6e1c67]
+
+concurrency:
+  group: stow-release-v0.3.0
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      RELEASE_COMMIT: c6e1c67c83cc6742f03eabc4755bae19b7158413
+      RELEASE_TAG: v0.3.0
+      ZIP: .output/stow-0.3.0-chrome.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c6e1c67c83cc6742f03eabc4755bae19b7158413
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Verify the merged commit and build
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          git merge-base --is-ancestor "$RELEASE_COMMIT" refs/remotes/origin/master
+          test "v$(node -p 'require("./package.json").version')" = "$RELEASE_TAG"
+          npm ci
+          npm run compile
+          npm test
+          npm run zip
+          python3 - <<'PY'
+          import json, os, zipfile
+          with zipfile.ZipFile(os.environ['ZIP']) as archive:
+              assert archive.testzip() is None
+              manifest = json.loads(archive.read('manifest.json'))
+              assert 'v' + manifest['version'] == os.environ['RELEASE_TAG']
+              assert 'contextMenus' in manifest['permissions']
+              assert 'icons/icon-16.png' in archive.namelist()
+          PY
+      - name: Publish the verified package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG"; then
+            echo "Release tag already exists; refusing to move or replace it." >&2
+            exit 1
+          else
+            test "$?" -eq 2
+          fi
+          gh release create "$RELEASE_TAG" "$ZIP" --target "$RELEASE_COMMIT" --title "$RELEASE_TAG" \
+            --notes "支持原位收回、最近取出与右键暂存；新增 Inbox 工具栏图标。"
+          gh release view "$RELEASE_TAG" --json tagName,url,assets
