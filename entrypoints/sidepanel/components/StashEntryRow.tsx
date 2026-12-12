@@ -1,5 +1,6 @@
+import { runStashAction } from './StashFeedback';
 import type { StashEntry } from '@/src/domain/stash';
-import { copyRestore, popRestore } from '@/src/services/stash-actions';
+import { copyRestore, popRestoreById } from '@/src/services/stash-actions';
 import { deleteStashEntryWithUndo } from '../undo/actions';
 import { useListItemDnd } from '../dnd/useListItemDnd';
 import { ExternalLink, Trash2 } from 'lucide-react';
@@ -30,7 +31,7 @@ export function StashEntryRow({
       <button
         className={styles.title}
         title={`Reopen, remove from stash\n${entry.url}`}
-        onClick={() => popRestore(entry)}
+        onClick={() => runStashAction(popRestoreById(entry.id))}
       >
         {entry.title}
       </button>
@@ -39,7 +40,7 @@ export function StashEntryRow({
           className={styles.action}
           title="Reopen, keep in stash"
           aria-label="Reopen, keep in stash"
-          onClick={() => copyRestore(entry)}
+          onClick={() => runStashAction(copyRestore(entry))}
         >
           <ExternalLink size={15} />
         </button>
@@ -48,7 +49,7 @@ export function StashEntryRow({
           data-danger
           title="Delete from stash"
           aria-label="Delete from stash"
-          onClick={() => deleteStashEntryWithUndo(entry)}
+          onClick={() => runStashAction(deleteStashEntryWithUndo(entry))}
         >
           <Trash2 size={15} />
         </button>

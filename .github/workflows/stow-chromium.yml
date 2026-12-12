@@ -1,0 +1,113 @@
+name: Stow Chromium verification
+
+on:
+  push:
+    branches: [feat/stash-return]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run compile && npm test && npm run build
+      - name: Install isolated Chromium test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/stow-smoke" playwright@1.51.1
+          "$RUNNER_TEMP/stow-smoke/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify stash, tab continuation, and browser restart
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const { createServer } = require('node:http');
+          const { mkdtemp, rm } = require('node:fs/promises');
+          const { resolve, join } = require('node:path');
+          const { chromium } = require(join(process.env.RUNNER_TEMP, 'stow-smoke/node_modules/playwright'));
+          const ext = resolve('.output/chrome-mv3');
+          const server = createServer((req, res) => {
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
+            res.end('<title>' + req.url.slice(1) + '</title><p>Stow smoke test</p>');
+          });
+          const eventually = async (description, check) => {
+            for (let i = 0; i < 100; i++) {
+              const result = await check();
+              if (result) return result;
+              await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+            throw new Error('Timed out: ' + description);
+          };
+          async function main() {
+            const profile = await mkdtemp(join(process.env.RUNNER_TEMP, 'stow-profile-'));
+            const open = () => chromium.launchPersistentContext(profile, {
+              channel: 'chromium',
+              headless: true,
+              args: ['--disable-extensions-except=' + ext, '--load-extension=' + ext],
+            });
+            let context;
+            try {
+              await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+              const site = 'http://127.0.0.1:' + server.address().port;
+              context = await open();
+              let worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+              const url = new URL('sidepanel.html', worker.url()).href;
+              const panel = await context.newPage();
+              await panel.goto(url);
+              const state = (p) => p.evaluate(async () =>
+                (await chrome.storage.local.get('stashLedgerV1')).stashLedgerV1);
+              const findTab = (suffix) => context.pages().find((p) => p.url() === site + suffix);
+              const stash = (title) => panel.getByRole('listitem')
+                .filter({ hasText: title }).getByRole('button', { name: 'Stash tab', exact: true }).click();
+              const take = (title) => panel.getByRole('button', { name: title, exact: true }).click();
+
+              const first = await context.newPage();
+              await first.goto(site + '/episode-1');
+              await stash('episode-1');
+              await eventually('first entry saved and tab closed', async () =>
+                (await state(panel))?.entries[0]?.title === 'episode-1' && first.isClosed());
+              const originalId = (await state(panel)).entries[0].id;
+              await take('episode-1');
+              await eventually('taken out, not visible in stash', async () => (await state(panel)).entries.length === 0);
+              const taken = await eventually('first episode reopened', () => findTab('/episode-1'));
+              await taken.goto(site + '/episode-2');
+              await stash('episode-2');
+              await eventually('second episode saved under original ID', async () => {
+                const entry = (await state(panel)).entries[0];
+                return entry?.url === site + '/episode-2' && entry.id === originalId && taken.isClosed();
+              });
+              assert.equal((await state(panel)).entries.length, 1);
+
+              await take('episode-2');
+              const again = await eventually('second episode reopened', () => findTab('/episode-2'));
+              await eventually('checkout record persisted', async () =>
+                (await state(panel)).recovery.some((r) => r.entry.id === originalId && r.closedAt === null));
+              await again.goto(site + '/episode-3');
+              await context.close();
+              context = await open();
+              const after = await context.newPage();
+              await after.goto(url);
+              await after.getByText('Recently taken out (1)', { exact: true }).click();
+              assert.equal((await state(after)).entries.length, 0);
+              await after.getByRole('button', { name: 'Put episode-2 back in stash' }).click();
+              await eventually('recovery restores the last explicitly saved URL', async () => {
+                const ledger = await state(after);
+                return ledger.entries[0]?.url === site + '/episode-2' &&
+                  ledger.entries[0]?.id === originalId && ledger.recovery.length === 0;
+              });
+              console.log('PASS: real Chromium extension UI, tab continuation, and profile restart.');
+            } finally {
+              await context?.close();
+              server.close();
+              await rm(profile, { recursive: true, force: true });
+            }
+          }
+          main().catch((error) => { console.error(error); process.exitCode = 1; });
+          NODE

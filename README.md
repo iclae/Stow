@@ -8,7 +8,7 @@
 
 A Chrome side-panel tab manager built on two reversible verbs: **Sleep** and **Stash**.
 
-Stow lives in the browser's side panel. Open it while mid-task, thin out the noise, and bring tabs back whenever you need them. Nothing is ever lost.
+Stow lives in the browser's side panel. Open it while mid-task, thin out the noise, and reopen saved links when you need them.
 
 ## How it works
 
@@ -16,13 +16,15 @@ Stow lives in the browser's side panel. Open it while mid-task, thin out the noi
 
 **Stash** closes a tab and saves its metadata (URL, title, favicon) to the extension's local storage. The tab leaves the tab strip entirely and reappears in the Stash region, one click from return.
 
-Both operations are reversible. Every destructive action has an undo toast.
+Stow restores URLs, not the live page state. Unsaved form input, scroll position, and session state are not backed up.
 
 ## Features
 
 - **Sleep** — free tab memory without losing the tab's place in the strip
 - **Stash** — clear tabs into a saved list and restore them on demand
-- **Pop restore / Copy restore** — restore a stash entry and remove it, or restore while keeping it
+- **Take out / Copy open** — taking a link out hides its entry. Stashing that same tab again saves its current URL in the original slot. Copy-open leaves the original untouched.
+- **Recently taken out** — if a taken-out tab is closed or the browser restarts, its original saved URL can be put back for up to 7 days (at most 20). Stow does not guess which restored tab belongs to which entry.
+- **Browser context menu** — right-click a web page and choose “Stow: Stash this tab”. It also appears on the tab strip where the Chrome version supports extension actions there.
 - **Keep-awake lock** — prevent a tab from being slept by any path (session-scoped; cleared on restart)
 - **Auto-sleep** — background rule that sleeps tabs idle longer than a configured threshold; exempts pinned, audible, and locked tabs, plus any domain on the exclusion list
 - **Bulk actions** — "Sleep others" and "Stash others" buttons act on the whole window at once
@@ -86,8 +88,9 @@ The domain layer has no dependency on Chrome APIs and is fully unit-tested. The 
 | `storage`   | Persist stash entries and settings |
 | `sidePanel` | Register and control the side-panel surface |
 | `alarms`    | Run the auto-sleep engine on a per-minute schedule |
+| `contextMenus` | Add Stow’s single-tab stash action to the browser menu |
 
-All data is stored locally (`chrome.storage.local`). Nothing is synced to the cloud or sent to any server.
+All data is stored locally (`chrome.storage.local`). Nothing is synced to the cloud or sent to any server. Tab associations live only in browser session storage. The toolbar icon is adapted from [Lucide Inbox](https://lucide.dev/icons/inbox).
 
 ## Tech stack
 
@@ -105,7 +108,7 @@ All data is stored locally (`chrome.storage.local`). Nothing is synced to the cl
 
 一个 Chrome 侧边栏标签页管理器，以两个可撤销的操作为核心：**休眠（Sleep）** 与 **暂存（Stash）**。
 
-Stow 常驻浏览器侧边栏，随时可以在工作途中打开，清理当前窗口的干扰，需要时随时取回标签页。任何内容都不会丢失。
+Stow 常驻浏览器侧边栏，随时可以在工作途中打开，清理当前窗口的干扰，需要时随时重新打开已暂存的链接。
 
 ## 工作原理
 
@@ -113,13 +116,15 @@ Stow 常驻浏览器侧边栏，随时可以在工作途中打开，清理当前
 
 **暂存（Stash）** 关闭标签页，并将其元数据（URL、标题、favicon）保存到扩展的本地存储中。标签页从标签栏完全消失，以暂存条目的形式出现在 Stash 区域，一键即可恢复。
 
-两种操作均可撤销。每个破坏性操作都有撤销提示。
+Stow 恢复的是网址，不是页面现场。未提交的表单、滚动位置和会话状态不在备份范围内。
 
 ## 功能列表
 
 - **休眠（Sleep）** — 释放标签页内存，同时保留其在标签栏的位置
 - **暂存（Stash）** — 将标签页收入暂存列表，按需恢复
-- **弹出式恢复 / 复制式恢复** — 恢复并移除暂存条目，或恢复同时保留条目
+- **取出 / 复制打开** — 取出后条目暂不显示；同一个浏览器标签再次暂存时，用当前网址写回原位。复制打开不影响原条目。
+- **最近取出** — 取出的标签被关闭、浏览器重启后，可在这里把原先保存的网址放回，最多保留 7 天、20 条。不会猜测哪个恢复的标签对应原条目。
+- **浏览器右键** — 在网页内右键选择「Stow: Stash this tab」；支持扩展标签栏菜单的 Chrome 版本也可直接右键顶部标签。
 - **禁止休眠锁（Keep-awake lock）** — 防止指定标签页被任何途径休眠（仅限当前会话，重启后清除）
 - **自动休眠（Auto-sleep）** — 后台规则，将空闲超过设定时长的标签页自动休眠；固定标签页、正在播放音频的标签页、被锁定的标签页，以及排除域名列表中的标签页均不受影响
 - **批量操作** — 工具栏中的「Sleep others」和「Stash others」按钮，一键处理整个窗口
@@ -183,6 +188,7 @@ domain 层不依赖任何 Chrome API，拥有完整的单元测试覆盖。servi
 | `storage`   | 持久化暂存条目与设置 |
 | `sidePanel` | 注册和控制侧边栏面板 |
 | `alarms`    | 按分钟调度自动休眠引擎 |
+| `contextMenus` | 在浏览器右键菜单中提供单标签暂存 |
 
 所有数据仅存储在本地（`chrome.storage.local`），不同步至云端，不上传至任何服务器。
 

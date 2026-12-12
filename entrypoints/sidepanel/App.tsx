@@ -1,3 +1,5 @@
+import { RecentStash } from './components/RecentStash';
+import { StashFeedback } from './components/StashFeedback';
 import { useTabs } from './hooks/useTabs';
 import { useStash } from './hooks/useStash';
 import { useSettings } from './hooks/useSettings';
@@ -22,12 +24,14 @@ export function App() {
       <Toolbar />
       <OpenRegion tabs={tabs} lockedIds={lockedIds} />
       <StashRegion
-        entries={stash}
+        entries={stash.entries}
         collapsed={settings.stashCollapsed}
         onToggleCollapse={() =>
           setSettings({ stashCollapsed: !settings.stashCollapsed })
         }
       />
+      <RecentStash records={stash.recent} />
+      <StashFeedback />
       <UndoToast />
     </div>
   );

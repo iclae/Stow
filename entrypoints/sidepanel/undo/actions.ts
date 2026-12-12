@@ -1,3 +1,4 @@
+import { runStashAction } from '../components/StashFeedback';
 // Close / Delete wrapped with an undo toast. The destructive action runs
 // immediately; the toast only offers to reverse it for a brief window.
 import { isStashable, type StashEntry } from '@/src/domain/stash';
@@ -20,6 +21,6 @@ export async function deleteStashEntryWithUndo(entry: StashEntry): Promise<void>
   await deleteStashEntry(entry.id);
   showUndoToast({
     message: `Deleted "${entry.title}"`,
-    onUndo: () => void restoreStashEntry(entry),
+    onUndo: () => runStashAction(restoreStashEntry(entry)),
   });
 }

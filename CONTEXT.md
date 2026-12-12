@@ -44,7 +44,7 @@ One stored item in the Stash region, representing a single closed Tab's persiste
 _Avoid_: Stashed tab (it is no longer a Tab)
 
 **Pop restore (弹出式恢复)**:
-Reopening a Stash entry's Tab and removing the entry from the Stash. The default restore action.
+Reopening a Stash entry and hiding it from the Stash. Stashing that same Tab again saves its current link in the original slot. The binding is session-only and never inferred from a URL. If the binding ends without a new stash, the original URL can be put back from the bounded Recently taken out list. The default restore action.
 _Avoid_: Move restore
 
 **Copy restore (复制式恢复)**:
